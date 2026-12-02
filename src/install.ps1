@@ -10,6 +10,26 @@ function Get-ChildPath($Parent, $Name) {
   if (!$path.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { throw "Invalid path: $path" }
   return $path
 }
+# Robocopy supports long paths on Windows 7 with its default settings.
+function Copy-Tree($Source, $Destination, $Options) {
+  & (Join-Path $env:SystemRoot 'System32\robocopy.exe') $Source $Destination /E /XJ /R:2 /W:1 /NFL /NDL /NJH /NJS /NP @Options | Out-Null
+  if ($LASTEXITCODE -ge 8) { throw "Robocopy failed ($LASTEXITCODE): $Source -> $Destination" }
+}
+function Remove-Tree($Directory) {
+  # Purge only our private staging/backup trees. Never follow junctions.
+  if ((Get-Item -LiteralPath $Directory -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+    [IO.Directory]::Delete($Directory)
+    return
+  }
+  $empty = Join-Path $jobDir ([Guid]::NewGuid().ToString())
+  [IO.Directory]::CreateDirectory($empty) | Out-Null
+  try {
+    Copy-Tree $empty $Directory @('/PURGE')
+    [IO.Directory]::Delete($Directory)
+  } finally {
+    [IO.Directory]::Delete($empty)
+  }
+}
 function Move-InstalledEntry($Source, $Destination) {
   # The main process can exit before Chromium releases its DLLs.
   for ($attempt = 0; ; $attempt++) {
@@ -22,6 +42,7 @@ function Move-InstalledEntry($Source, $Destination) {
     }
   }
 }
+$exitCode = 1
 try {
   if ((Split-Path -Leaf $jobDir) -notlike 'electerm-update-*' -or
       !$Payload.StartsWith(($jobDir + '\'), [StringComparison]::OrdinalIgnoreCase)) {
@@ -30,9 +51,9 @@ try {
   if ($AppProcess -gt 0) {
     Write-InstallLog "Waiting for Electerm ($AppProcess)"
     $app = Get-Process -Id $AppProcess -ErrorAction SilentlyContinue
-    [IO.File]::WriteAllText((Join-Path $jobDir 'ready'), 'ready')
-    if ($app -and !$app.WaitForExit(120000)) { throw 'Timed out waiting for Electerm to close' }
   }
+  if (!$Elevated) { $readyLock = [IO.File]::Open((Join-Path $jobDir 'ready'), 'CreateNew', 'Write', 'None') }
+  if ($app -and !$app.WaitForExit(120000)) { throw 'Timed out waiting for Electerm to close' }
   if ($Kind -eq 'exe') {
     Write-InstallLog "Installing $Payload"
     # NSIS supports /D as its final, unquoted argument, including spaces.
@@ -59,7 +80,7 @@ try {
       $fresh = Get-ChildPath $stage 'new'
       $backup = Get-ChildPath $stage 'old'
       [IO.Directory]::CreateDirectory($backup) | Out-Null
-      Copy-Item -LiteralPath $Payload -Destination $fresh -Recurse -Force
+      Copy-Tree $Payload $fresh @()
       $installed = @()
       $lockPath = Get-ChildPath $Target '.electerm-update.lock'
       $lock = New-Object IO.FileStream($lockPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write,
@@ -83,7 +104,7 @@ try {
       } finally {
         $lock.Dispose()
       }
-      Remove-Item -LiteralPath $stage -Recurse -Force
+      Remove-Tree $stage
       if (!$Elevated) {
         Start-Process -FilePath (Get-ChildPath $Target 'electerm.exe') -WorkingDirectory $Target
       }
@@ -92,10 +113,13 @@ try {
   # Keep the logs and use operators available in Windows 7's PowerShell 2.0.
   if ($Elevated) { exit 0 }
   foreach ($item in Get-ChildItem -LiteralPath $jobDir -Force) {
-    if (@('install.log', 'bootstrap.log') -notcontains $item.Name) {
-      Remove-Item -LiteralPath (Get-ChildPath $jobDir $item.Name) -Force -Recurse
+    if (@('install.log', 'bootstrap.log', 'ready') -notcontains $item.Name) {
+      $child = Get-ChildPath $jobDir $item.Name
+      if ($item.PSIsContainer) { Remove-Tree $child }
+      else { Remove-Item -LiteralPath $child -Force }
     }
   }
+  $exitCode = 0
 } catch {
   $detail = $_.Exception.Message
   $title = Get-Content -LiteralPath (Join-Path $jobDir 'title.txt') -Encoding UTF8 -ErrorAction SilentlyContinue
@@ -107,4 +131,14 @@ try {
   Add-Type -AssemblyName System.Windows.Forms
   [Windows.Forms.MessageBox]::Show($message, $title) | Out-Null
   exit 1
+} finally {
+  if (!$Elevated) {
+    try {
+      $tempResult = Join-Path $jobDir 'result.tmp'
+      [IO.File]::WriteAllText($tempResult, [string]$exitCode)
+      [IO.File]::Move($tempResult, (Join-Path $jobDir 'result'))
+    } finally {
+      if ($readyLock) { $readyLock.Dispose() }
+    }
+  }
 }

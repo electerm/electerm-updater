@@ -156,6 +156,13 @@ test('archive install replaces application resources and preserves adjacent user
   fs.writeFileSync(path.join(profile, 'settings'), 'keep')
   fs.writeFileSync(path.join(target, 'resources/obsolete'), 'old')
   fs.writeFileSync(path.join(payload, 'resources/app.asar'), 'new')
+  const nested = path.join('resources', 'node-pty', ...Array(9).fill('intermediate-build-objects'))
+  if (windows) {
+    for (const [root, name] of [[target, 'obsolete.obj'], [payload, 'updated.obj']]) {
+      fs.mkdirSync(path.join(root, nested), { recursive: true })
+      fs.writeFileSync(path.join(root, nested, name), 'fixture')
+    }
+  }
   const script = windows ? 'install.ps1' : 'install.sh'
   const copy = path.join(job, script)
   fs.copyFileSync(require.resolve('@electerm/updater/' + script), copy)
@@ -178,4 +185,12 @@ test('archive install replaces application resources and preserves adjacent user
   assert.equal(fs.readFileSync(path.join(profile, 'settings'), 'utf8'), 'keep')
   assert.equal(fs.readFileSync(path.join(target, 'resources/app.asar'), 'utf8'), 'new')
   assert.equal(fs.existsSync(path.join(target, 'resources/obsolete')), false)
+  if (windows) {
+    assert.equal(fs.readFileSync(path.join(target, nested, 'updated.obj'), 'utf8'), 'fixture')
+    assert.equal(fs.existsSync(path.join(target, nested, 'obsolete.obj')), false)
+    for (let i = 0; i < 100 && !fs.existsSync(path.join(job, 'result')); i++) await new Promise(resolve => setTimeout(resolve, 100))
+    assert.equal(fs.readFileSync(path.join(job, 'result'), 'utf8'), '0')
+    assert.equal(fs.readdirSync(target).some(name => name.startsWith('.electerm-update')), false)
+    assert.equal(fs.existsSync(payload), false)
+  }
 })

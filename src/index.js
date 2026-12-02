@@ -106,13 +106,10 @@ async function launch (plan, pid) {
     fs.writeFileSync(path.join(dir, 'failure.txt'), messages.failed)
     fs.writeFileSync(path.join(dir, 'title.txt'), messages.title)
     const powershell = windows && path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe')
-    // Detached Windows PowerShell can exit without executing its script.
-    // A short bootstrap starts the installer outside the app's process job.
     if (windows) {
       const wrapper = path.join(dir, 'launch.ps1')
       fs.copyFileSync(path.join(__dirname, 'launch.ps1'), wrapper)
-      env.ELECTERM_INSTALL_COMMAND = [powershell, ...flags, ...args].map(arg => '"' + arg + '"').join(' ')
-      args = [...flags, wrapper, dir]
+      args = [...flags, wrapper, ...args.slice(1)]
     }
     const child = spawn(windows ? powershell : '/bin/sh', args, {
       cwd: dir, detached: !windows, windowsHide: true, stdio: ['ignore', log, log], env
@@ -120,7 +117,7 @@ async function launch (plan, pid) {
     await once(child, 'spawn')
     child.unref()
     if (pid > 0) {
-      const deadline = Date.now() + 15000
+      const deadline = Date.now() + (windows ? 60000 : 15000)
       while (!fs.existsSync(path.join(dir, 'ready'))) {
         if (child.exitCode !== null || Date.now() > deadline) {
           const detail = [helperLog, path.join(dir, 'install.log')]
