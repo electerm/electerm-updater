@@ -1,6 +1,6 @@
 # electerm-updater
 
-[English](./README.md) | **简体中文** · [Electerm 文档](https://docs.electerm.org)
+[English](./README.md) | **简体中文**
 
 electerm-updater 是 Electerm 桌面版的更新工具，既可以作为 Node.js 命令行工具独立运行，也可以作为安装库集成到桌面应用中。
 
