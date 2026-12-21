@@ -286,5 +286,23 @@
     "newer": "Виберіть новішу версію Electerm",
     "invalid": "Недійсна версія випуску",
     "started": "Встановлювач запущено"
+  },
+  "sv_se": {
+    "title": "Uppdatering av Electerm",
+    "check": "Kontrollerar versionen…",
+    "mirrors": "Testar nedladdningsservrar…",
+    "download": "Laddar ner",
+    "prepare": "Förbereder uppdateringen…",
+    "verified": "Nedladdningen har verifierats",
+    "ready": "Redo att installera",
+    "install": "Stäng Electerm och installera",
+    "cancel": "Avbryt",
+    "confirm": "Alla Electerm-sessioner stängs när du installerar {tag}.",
+    "dev": "I utvecklingsläge raderas den nedladdade filen efter verifiering.",
+    "failed": "Uppdateringen misslyckades",
+    "busy": "En uppdatering pågår redan",
+    "newer": "Välj en nyare version av Electerm",
+    "invalid": "Ogiltigt versionsnummer",
+    "started": "Installationsprogrammet har startat"
   }
 }
