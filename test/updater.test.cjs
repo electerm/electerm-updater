@@ -84,6 +84,8 @@ test('all updater languages include every message and the release placeholder', 
     assert.ok(strings.confirm.includes('{tag}'))
   }
   assert.equal(locale('zh-Hant-HK').language, 'zh_tw')
+  assert.equal(locale('sv').language, 'sv_se')
+  assert.equal(locale('sv-FI').language, 'sv_se')
   assert.equal(locale('unknown').language, 'en_us')
 })
 
